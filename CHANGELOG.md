@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/EvanOman/goodreads-tools/compare/goodreads-tools-v1.2.0...goodreads-tools-v1.3.0) (2026-05-18)
+
+
+### Features
+
+* add shelf export scripts for cron-driven sync ([9e3f37e](https://github.com/EvanOman/goodreads-tools/commit/9e3f37e8c4c1d6bec5752cf69e11945bba757a82))
+
 ## [1.2.0](https://github.com/EvanOman/goodreads-tools/compare/goodreads-tools-v1.1.3...goodreads-tools-v1.2.0) (2026-01-03)
 
 
