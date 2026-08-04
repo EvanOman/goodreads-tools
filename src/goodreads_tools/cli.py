@@ -59,6 +59,24 @@ def _print_docs_message() -> None:
     )
 
 
+def _load_timeline_client(
+    session_path: Path | None,
+    source_value: str,
+) -> GoodreadsClient | None:
+    """Build an authenticated client for HTML scraping from a saved session.
+
+    Goodreads redirects the review-list HTML to sign-in, so --source html needs
+    a logged-in session. Falls back to the default session file when present.
+    """
+    resolved = session_path
+    if resolved is None and source_value == "html" and SESSION_PATH.exists():
+        resolved = SESSION_PATH
+    if resolved is None:
+        return None
+    session = load_session(resolved)
+    return GoodreadsClient(cookies=session.cookies)
+
+
 @app.callback(invoke_without_command=True)
 def root(ctx: typer.Context) -> None:
     """Top-level callback. Prints docs when no subcommand is supplied."""
@@ -285,6 +303,11 @@ def shelf_timeline(
         min=1,
         help="HTML only; set 1 to disable concurrency.",
     ),
+    session_path: Path | None = typer.Option(
+        None,
+        "--session-path",
+        help="Saved auth session; required for --source html (defaults to the login session).",
+    ),
     output: Path | None = typer.Option(None, "--output", "-o"),
 ) -> None:
     """Export reading timeline entries for a shelf as JSONL or JSON."""
@@ -300,15 +323,21 @@ def shelf_timeline(
     if start_source_value not in {"auto", "started", "added", "created"}:
         raise typer.BadParameter("start-source must be auto|started|added|created")
 
-    entries = get_reading_timeline(
-        user,
-        shelf,
-        source=cast(TimelineSource, source_value),
-        start_source=cast(StartDateSource, start_source_value),
-        resolve_pages=resolve_pages,
-        max_pages=max_pages,
-        html_concurrency=concurrency,
-    )
+    client = _load_timeline_client(session_path, source_value)
+    try:
+        entries = get_reading_timeline(
+            user,
+            shelf,
+            client=client,
+            source=cast(TimelineSource, source_value),
+            start_source=cast(StartDateSource, start_source_value),
+            resolve_pages=resolve_pages,
+            max_pages=max_pages,
+            html_concurrency=concurrency,
+        )
+    finally:
+        if client is not None:
+            client.close()
     content = (
         timeline_entries_to_jsonl(entries)
         if fmt_lower == "jsonl"
@@ -350,6 +379,11 @@ def shelf_chart(
         min=1,
         help="HTML only; set 1 to disable concurrency.",
     ),
+    session_path: Path | None = typer.Option(
+        None,
+        "--session-path",
+        help="Saved auth session; required for --source html (defaults to the login session).",
+    ),
     width: int = typer.Option(100, "--width"),
     height: int = typer.Option(20, "--height"),
 ) -> None:
@@ -362,15 +396,21 @@ def shelf_chart(
     if start_source_value not in {"auto", "started", "added", "created"}:
         raise typer.BadParameter("start-source must be auto|started|added|created")
 
-    entries = get_reading_timeline(
-        user,
-        shelf,
-        source=cast(TimelineSource, source_value),
-        start_source=cast(StartDateSource, start_source_value),
-        resolve_pages=resolve_pages,
-        max_pages=max_pages,
-        html_concurrency=concurrency,
-    )
+    client = _load_timeline_client(session_path, source_value)
+    try:
+        entries = get_reading_timeline(
+            user,
+            shelf,
+            client=client,
+            source=cast(TimelineSource, source_value),
+            start_source=cast(StartDateSource, start_source_value),
+            resolve_pages=resolve_pages,
+            max_pages=max_pages,
+            html_concurrency=concurrency,
+        )
+    finally:
+        if client is not None:
+            client.close()
     if not entries:
         typer.echo("No timeline entries found.", err=True)
         raise typer.Exit(code=1)
