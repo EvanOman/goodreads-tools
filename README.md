@@ -49,6 +49,59 @@ uv run goodreads-tools public shelf timeline --user <user-id> --shelf read --sou
 uv run goodreads-tools public shelf chart --user <user-id> --shelf read --source html --from 2023-01-01 --to 2025-12-30 --bin-days 14
 ```
 
+### Full export workflow (Goodreads → Hardcover)
+
+Recipe for pulling your history (with start dates) and building a
+[Hardcover](https://hardcover.app) custom-CSV import file. These are two
+independent exports that both reuse the same login session — run either one
+on its own, or both.
+
+```bash
+# 0. one-time: enter the project + install deps
+cd goodreads-tools
+uv sync
+
+# 1. one-time: log in (imports browser cookies; Firefox incl. MSIX Store install)
+uv run goodreads-tools auth login --browser firefox
+uv run goodreads-tools auth whoami          # sanity check
+```
+
+Optional: export your reading history with start dates (JSONL), e.g. for the
+pages/day chart. `--source html` requires the saved session and works best
+with `--concurrency 1`:
+
+```bash
+uv run goodreads-tools public shelf timeline --user <user-id> --shelf read \
+  --source html --format jsonl --resolve-pages --concurrency 1 --output history.jsonl
+```
+
+Build the Hardcover-ready CSV (title, author, ISBN, rating, start/finish
+dates) — this fetches its own data directly and does not depend on the
+command above:
+
+```bash
+uv run python scripts/export_hardcover_csv.py --user <user-id> --shelf read --output hardcover.csv
+```
+
+The `scripts/export_hardcover_csv.py` `--shelf` option accepts any exclusive
+Goodreads shelf, plus `all` to export your entire library in one file (each book
+keeps its own status):
+
+```bash
+# everything in one file: Read / Currently Reading / Want to Read
+uv run python scripts/export_hardcover_csv.py --user <user-id> --shelf all --output hardcover_all.csv
+
+# or one file per shelf
+uv run python scripts/export_hardcover_csv.py --user <user-id> --shelf read               --output hardcover_read.csv
+uv run python scripts/export_hardcover_csv.py --user <user-id> --shelf currently-reading  --output hardcover_currently_reading.csv
+uv run python scripts/export_hardcover_csv.py --user <user-id> --shelf to-read            --output hardcover_to_read.csv
+```
+
+Notes:
+
+- Both the timeline command and the export script read the saved auth session automatically; run `auth login` first.
+- ISBNs are best-effort — some Goodreads editions have none. Hardcover falls back to matching on title + author, so those books still import.
+
 ### Development
 
 ```bash

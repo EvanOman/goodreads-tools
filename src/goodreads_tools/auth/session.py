@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -36,12 +37,59 @@ def _cookies_from_jar(jar: Iterable) -> dict[str, str]:
     return cookies
 
 
+def find_firefox_cookie_file() -> str | None:
+    dirs: list[Path] = []
+    appdata = os.environ.get("APPDATA")
+    localappdata = os.environ.get("LOCALAPPDATA")
+    if appdata:
+        dirs.append(Path(appdata) / "Mozilla" / "Firefox")
+    if localappdata:
+        dirs.append(Path(localappdata) / "Mozilla" / "Firefox")
+        packages = Path(localappdata) / "Packages"
+        if packages.is_dir():
+            dirs.extend(
+                pkg / "LocalCache" / "Roaming" / "Mozilla" / "Firefox"
+                for pkg in packages.glob("Mozilla.Firefox*")
+            )
+
+    candidates: list[Path] = []
+    for base in dirs:
+        profiles = base / "Profiles"
+        if profiles.is_dir():
+            candidates.extend(profiles.glob("*/cookies.sqlite"))
+    if not candidates:
+        return None
+
+    def score(path: Path) -> tuple[int, float]:
+        name = path.parent.name
+        if name.endswith("default-release"):
+            preference = 2
+        elif "default" in name:
+            preference = 1
+        else:
+            preference = 0
+        return preference, path.stat().st_mtime
+
+    candidates.sort(key=score, reverse=True)
+    return str(candidates[0])
+
+
+def _load_firefox_jar() -> Iterable:
+    try:
+        return browser_cookie3.firefox(domain_name="goodreads.com")
+    except browser_cookie3.BrowserCookieError:
+        cookie_file = find_firefox_cookie_file()
+        if not cookie_file:
+            raise
+        return browser_cookie3.firefox(cookie_file=cookie_file, domain_name="goodreads.com")
+
+
 def load_cookies_from_browser(browser: str | None = None) -> dict[str, str]:
     if browser:
         loader = getattr(browser_cookie3, browser, None)
         if loader is None:
             raise ValueError(f"Unsupported browser: {browser}")
-        jar = loader(domain_name="goodreads.com")
+        jar = _load_firefox_jar() if browser == "firefox" else loader(domain_name="goodreads.com")
     else:
         jar = browser_cookie3.load(domain_name="goodreads.com")
     cookies = _cookies_from_jar(jar)
